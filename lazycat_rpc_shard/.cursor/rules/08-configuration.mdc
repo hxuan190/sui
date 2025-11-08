@@ -1,0 +1,150 @@
+---
+description: Configuration and environment variables
+---
+
+# Configuration Guide
+
+## Configuration Files
+
+### RPC Server (.env)
+Located at project root. See [CONFIG.md](mdc:CONFIG.md) for details.
+
+**Key Variables:**
+```bash
+# HTTP Server
+HTTP_PORT_RPC=8080
+
+# Shard Configuration (JSON array)
+SHARD_CONFIG='[
+  {"id": 0, "address": "localhost:9000"},
+  {"id": 1, "address": "localhost:9001"}
+]'
+
+# Database
+DB_PATH=./api_key.db
+PEBBLE_DB_PATH=./data/checkpoints
+
+# NATS
+NATS_URL=nats://localhost:4222
+NATS_STREAM=SUI_OBJECTS
+
+# Authentication
+INTERNAL_API_KEY=your-secret-key
+
+# Logging
+LOG_LEVEL=INFO  # TRACE, DEBUG, INFO, WARN, ERROR
+```
+
+### Node Configuration (.env)
+Located in runtime/ or node deployment directory.
+
+**Key Variables:**
+```bash
+# Node Identity
+NODE_ID=0  # 0-4 for 5 nodes
+
+# Storage
+STORAGE_LOCATION=./data/node_0
+
+# Network
+TCP_ADDRESS=:9000
+
+# NATS
+NATS_URL=nats://localhost:4222
+
+# Logging
+LOG_LEVEL=INFO
+```
+
+## Loading Configuration
+
+### Using godotenv
+```go
+import "github.com/joho/godotenv"
+
+func init() {
+    godotenv.Load()
+}
+
+port := os.Getenv("HTTP_PORT_RPC")
+if port == "" {
+    port = "8080" // default
+}
+```
+
+### Shard Configuration
+```go
+import "encoding/json"
+
+type ShardConfig struct {
+    ID      uint8  `json:"id"`
+    Address string `json:"address"`
+}
+
+func LoadShardConfig() ([]ShardConfig, error) {
+    configJSON := os.Getenv("SHARD_CONFIG")
+    var shards []ShardConfig
+    err := json.Unmarshal([]byte(configJSON), &shards)
+    return shards, err
+}
+```
+
+## Environment-Specific Configs
+
+### Development
+```bash
+# .env.development
+HTTP_PORT_RPC=8080
+LOG_LEVEL=DEBUG
+NATS_URL=nats://localhost:4222
+```
+
+### Production
+```bash
+# .env.production
+HTTP_PORT_RPC=80
+LOG_LEVEL=INFO
+NATS_URL=nats://nats-cluster:4222
+INTERNAL_API_KEY=${SECRET_API_KEY}
+```
+
+### Docker
+```bash
+# docker-compose.yml
+environment:
+  - HTTP_PORT_RPC=8080
+  - NATS_URL=nats://nats:4222
+  - DB_PATH=/data/api_key.db
+```
+
+## Validation
+Always validate configuration on startup:
+```go
+func ValidateConfig() error {
+    if os.Getenv("INTERNAL_API_KEY") == "" {
+        return errors.New("INTERNAL_API_KEY required")
+    }
+    
+    nodeID := os.Getenv("NODE_ID")
+    if nodeID == "" {
+        return errors.New("NODE_ID required for nodes")
+    }
+    
+    return nil
+}
+```
+
+## Scripts
+Use setup scripts from [scripts/](mdc:scripts/):
+```bash
+# Initialize project
+./scripts/setup.sh
+
+# Development mode
+./scripts/dev.sh
+
+# Build binaries
+./scripts/build.sh
+```
+
+See [scripts/README.md](mdc:scripts/README.md) for all available scripts.

@@ -1,0 +1,131 @@
+---
+description: NATS JetStream integration patterns
+---
+
+# NATS Integration
+
+## NATS Client ([nats/client.go](mdc:nats/client.go))
+
+### Initialization
+```go
+opts := DefaultClientOptions()
+opts.URL = "nats://localhost:4222"
+client, err := NewClient(opts)
+defer client.Close()
+```
+
+### Publishing
+```go
+// Simple publish
+err := client.Publish(subject, data)
+
+// Async publish
+ack, err := client.PublishAsync(subject, data)
+```
+
+### Subscribing
+```go
+// Simple subscribe
+sub, err := client.Subscribe(subject, handler)
+
+// Queue subscribe (load balanced)
+sub, err := client.QueueSubscribe(subject, queue, handler)
+```
+
+## Subject Schema ([nats/subjects.go](mdc:nats/subjects.go))
+
+### Subject Pattern
+```
+sui.objects.{prefix}
+```
+Where `{prefix}` is 00-ff (256 subjects total).
+
+### Subject Generation
+```go
+// Single subject
+subject := GetObjectSubject("8f") // "sui.objects.8f"
+
+// All subjects
+subjects := GetAllObjectSubjects() // ["sui.objects.00", ..., "sui.objects.ff"]
+
+// Range of subjects
+subjects := GetObjectSubjectsForRange(0, 51) // Node 0's subjects
+```
+
+## Stream Configuration ([nats/stream.go](mdc:nats/stream.go))
+
+### Create Stream
+```go
+streamConfig := &nats.StreamConfig{
+    Name:     "SUI_OBJECTS",
+    Subjects: []string{"sui.objects.*"},
+    Storage:  nats.FileStorage,
+    Retention: nats.InterestPolicy,
+    MaxAge:   24 * time.Hour,
+}
+err := CreateStream(js, streamConfig)
+```
+
+### Consumer Configuration
+```go
+consumerConfig := &nats.ConsumerConfig{
+    Durable:       "shard-0",
+    FilterSubject: "sui.objects.00",
+    AckPolicy:     nats.AckExplicitPolicy,
+    MaxAckPending: 1000,
+}
+```
+
+## Consumer Pattern ([nats/consumer.go](mdc:nats/consumer.go))
+
+### Subscribe to Stream
+```go
+consumer := NewConsumer(client, streamName, consumerName)
+err := consumer.Subscribe(subjects, handler)
+
+// Handler function
+func handler(msg *nats.Msg) {
+    // Process message
+    var obj dto.SuiObject
+    json.Unmarshal(msg.Data, &obj)
+    
+    // Store in PebbleDB
+    pebbleSvc.Set([]byte(obj.Data.ObjectID), msg.Data)
+    
+    // Acknowledge
+    msg.Ack()
+}
+```
+
+## Health Checking
+```go
+status, err := client.HealthCheck(ctx)
+if !status.Connected {
+    log.Error("NATS disconnected")
+}
+```
+
+## Connection Options
+```go
+opts := &ClientOptions{
+    URL:           "nats://localhost:4222",
+    Name:          "sui-rpc-shard",
+    MaxReconnects: -1,              // Infinite
+    ReconnectWait: 2 * time.Second,
+    Timeout:       10 * time.Second,
+}
+```
+
+## Error Handling
+```go
+// Check for specific errors
+if err == nats.ErrNoResponders {
+    // No subscribers
+}
+if err == nats.ErrTimeout {
+    // Operation timed out
+}
+```
+
+## Deployment
+See [deployment/NATS_SETUP_GUIDE.md](mdc:deployment/NATS_SETUP_GUIDE.md) for cluster setup.

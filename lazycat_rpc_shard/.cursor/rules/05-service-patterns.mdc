@@ -1,0 +1,111 @@
+---
+globs: services/*.go
+description: Service implementation patterns
+---
+
+# Service Patterns
+
+## Service Interface Pattern
+All services follow this pattern:
+
+```go
+type MyService struct {
+    context.DefaultService
+    // dependencies
+    otherSvc *OtherService
+    // state
+    started atomic.Bool
+    mu      sync.RWMutex
+}
+
+func (s *MyService) Id() string {
+    return "my_svc"
+}
+
+func (s *MyService) Configure(ctx *context.Context) error {
+    // Load configuration
+    return s.DefaultService.Configure(ctx)
+}
+
+func (s *MyService) Start() error {
+    // Initialize resources
+    s.started.Store(true)
+    return nil
+}
+
+func (s *MyService) Shutdown() {
+    // Cleanup resources
+    s.started.Store(false)
+}
+```
+
+## Key Services
+
+### DealerService ([services/dealer.go](mdc:services/dealer.go))
+Routes requests to appropriate shards:
+```go
+// Single object routing
+response := dealerSvc.RouteRequest(task)
+
+// Multi-shard routing
+responses := dealerSvc.MultiShardRequest(task, shardIDs)
+
+// Broadcast to all shards
+responses := dealerSvc.BroadcastRequest(task)
+```
+
+### HttpService ([services/http.go](mdc:services/http.go))
+Main HTTP server using Fiber:
+```go
+// Register routes
+svc.RegisterSuiRPCRoutes()
+svc.RegisterCheckpointRoutes()
+svc.RegisterDealerRoutes()
+
+// Error handling
+return svc.HandleError(c, err)
+```
+
+### CheckpointService ([services/checkpoint_service.go](mdc:services/checkpoint_service.go))
+Tracks latest checkpoint:
+```go
+checkpoint := svc.GetLatestCheckpoint()
+svc.UpdateCheckpoint(sequence, digest, timestamp)
+```
+
+### ApiKeyService ([services/api_key_service.go](mdc:services/api_key_service.go))
+API key management and rate limiting:
+```go
+// Middleware
+rateLimited := app.Group("/")
+rateLimited.Use(svc.RateLimitMiddleware())
+
+// Create/update keys
+err := svc.Create(&ApiKeyRequest{...})
+err := svc.Update(ApiKeyRequest{...})
+```
+
+## Service Dependencies
+Services access each other via:
+```go
+func (s *HttpService) Start() error {
+    s.dealerSvc = s.Service(DEALER_SVC).(*DealerService)
+    s.apiKeySvc = s.Service(API_KEY_SVC).(*ApiKeyService)
+    // ...
+}
+```
+
+## Error Handling Pattern
+Use custom errors from [shared/app_error.go](mdc:shared/app_error.go):
+```go
+return shared.NewBadRequestError(err, "invalid input")
+return shared.NewNotFoundError(err, "object not found")
+return shared.NewInternalError(err, "internal error")
+```
+
+## Response Pattern
+```go
+return shared.ResponseOK(c, data)
+return shared.ResponseBadRequest(c, message)
+return shared.ResponseInternalError(c, err)
+```

@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package shard.v1;
+
+option go_package = "github.com/hxuan190/guppy_rpc/proto/shard/v1;shardv1";
+
+service HolderService {
+  rpc GetHolderBalance(GetHolderBalanceRequest) returns (GetHolderBalanceResponse);
+  rpc GetTopHolders(GetTopHoldersRequest) returns (GetTopHoldersResponse);
+  rpc GetCoinStats(GetCoinStatsRequest) returns (GetCoinStatsResponse);
+  rpc MayHaveCoins(MayHaveCoinsRequest) returns (MayHaveCoinsResponse);
+}
+
+message GetHolderBalanceRequest {
+  string owner = 1;
+  string coin_type = 2;
+}
+
+message GetHolderBalanceResponse {
+  HolderBalance balance = 1;
+  bool found = 2;
+}
+
+message HolderBalance {
+  string owner = 1;
+  string coin_type = 2;
+  uint64 total_balance = 3;
+  uint32 num_coins = 4;
+  uint64 last_updated = 5;
+}
+
+message GetTopHoldersRequest {
+  string coin_type = 1;
+  int32 limit = 2;
+  string cursor = 3;
+}
+
+message GetTopHoldersResponse {
+  repeated HolderBalance holders = 1;
+  string next_cursor = 2;
+  bool has_next_page = 3;
+}
+
+message GetCoinStatsRequest {
+  string coin_type = 1;
+}
+
+message GetCoinStatsResponse {
+  CoinTypeStats stats = 1;
+  bool found = 2;
+}
+
+message CoinTypeStats {
+  string coin_type = 1;
+  uint64 unique_holders = 2;
+  uint64 total_supply = 3;
+  uint64 last_updated = 4;
+}
+
+message AggregateHolderBalanceRequest {
+  repeated string shard_ids = 1;
+  string owner = 2;
+  string coin_type = 3;
+}
+
+message AggregateHolderBalanceResponse {
+  HolderBalance balance = 1;
+  repeated ShardError errors = 2;
+}
+
+message AggregateTopHoldersRequest {
+  repeated string shard_ids = 1;
+  string coin_type = 2;
+  int32 limit = 3;
+}
+
+message AggregateTopHoldersResponse {
+  repeated HolderBalance holders = 1;
+  repeated ShardError errors = 2;
+}
+
+message AggregateCoinStatsRequest {
+  repeated string shard_ids = 1;
+  string coin_type = 2;
+}
+
+message AggregateCoinStatsResponse {
+  CoinTypeStats stats = 1;
+  repeated ShardError errors = 2;
+}
+
+message ShardError {
+  string shard_id = 1;
+  string error = 2;
+}
+
+message MayHaveCoinsRequest {
+  string owner = 1;
+  string coin_type = 2;
+}
+
+message MayHaveCoinsResponse {
+  bool may_have = 1;
+}
+

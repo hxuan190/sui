@@ -1,0 +1,55 @@
+---
+description: Hex-prefix sharding system explanation
+---
+
+# Hex-Prefix Sharding System
+
+## Core Concept
+Every Sui ObjectID is a 66-character hex string (32 bytes):
+```
+0x8fd1a2e8cf7d4b3d0b4e1a5b7a2e4fdd5bb2a9c37a2b4d11d9a1d6b5a0b4c9e3
+  └──┘
+  First 2 hex chars (after 0x) determine shard
+```
+
+## Prefix Extraction
+Use [utils/hex_utils.go](mdc:utils/hex_utils.go):
+```go
+prefix, err := utils.ExtractHexPrefix(objectID)
+// Returns: "8f" for the example above
+```
+
+## Routing Logic
+[routing/prefix_router.go](mdc:routing/prefix_router.go) maps prefixes to shards:
+```go
+router := NewPrefixRouter(5) // 5 shards
+shardID := router.GetShard("8f") // Returns shard 1 (for 5 shards)
+```
+
+## Shard Distribution (5 nodes)
+```
+Node 0: 00-33 (hex 0-51)    → 20% of objects
+Node 1: 34-66 (hex 52-102)  → 20% of objects  
+Node 2: 67-99 (hex 103-153) → 20% of objects
+Node 3: 9a-cc (hex 154-204) → 20% of objects
+Node 4: cd-ff (hex 205-255) → 20% of objects
+```
+
+## NATS Subjects
+256 subjects for fine-grained routing:
+```
+sui.objects.00
+sui.objects.01
+...
+sui.objects.ff
+```
+
+See [nats/subjects.go](mdc:nats/subjects.go) for subject generation.
+
+## Query Routing
+- **Single object**: Route to specific shard
+- **Multi-object**: Route to multiple shards, aggregate results
+- **Type query**: Broadcast to all shards, merge results
+- **Owner query**: Broadcast to all shards, merge results
+
+Implementation in [services/dealer.go](mdc:services/dealer.go).

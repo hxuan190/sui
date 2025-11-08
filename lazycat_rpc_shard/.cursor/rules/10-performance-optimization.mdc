@@ -1,0 +1,235 @@
+---
+description: Performance optimization guidelines and benchmarks
+---
+
+# Performance Optimization
+
+## Performance Targets
+
+See [BENCHMARK_SUMMARY.md](mdc:BENCHMARK_SUMMARY.md) for detailed metrics.
+
+### Critical Path Performance
+- **Routing**: < 200ns/op ✅ (achieved: 130ns/op)
+- **Storage Read**: < 1µs/op ✅ (achieved: 500ns/op)
+- **Prefix Extraction**: < 50ns/op ✅ (achieved: 8ns/op)
+- **JSON Serialization**: < 10µs/op ✅ (achieved: 3.8µs/op)
+- **Type Queries**: < 100µs/op for 1000 objects ✅ (achieved: 23µs/op)
+
+## Optimization Patterns
+
+### 1. Use Atomic Operations
+For counters and flags:
+```go
+type Service struct {
+    count atomic.Uint64
+    started atomic.Bool
+}
+
+func (s *Service) Increment() {
+    s.count.Add(1)  // Lock-free
+}
+```
+
+### 2. RWMutex for Read-Heavy Workloads
+```go
+type Router struct {
+    mu sync.RWMutex
+    shardMap map[string]uint8
+}
+
+func (r *Router) GetShard(prefix string) uint8 {
+    r.mu.RLock()         // Multiple readers
+    defer r.mu.RUnlock()
+    return r.shardMap[prefix]
+}
+```
+
+### 3. Batch Operations
+Prefer batch operations over individual:
+```go
+// Bad: Individual operations
+for key, value := range items {
+    svc.Set(key, value)  // Multiple fsync calls
+}
+
+// Good: Batch operation
+svc.BatchSet(items)  // Single fsync
+```
+
+### 4. Streaming for Large Results
+```go
+// Bad: Load all into memory
+results, err := svc.QueryByType(ctx, objectType)
+
+// Good: Stream results
+ch, errCh := svc.QueryByTypeStream(ctx, objectType)
+for objectID := range ch {
+    // Process incrementally
+}
+```
+
+### 5. Context for Cancellation
+Always use context for long operations:
+```go
+func (s *Service) Query(ctx context.Context) ([]Result, error) {
+    for _, item := range items {
+        select {
+        case <-ctx.Done():
+            return nil, ctx.Err()
+        default:
+            // Process item
+        }
+    }
+}
+```
+
+### 6. Avoid Allocations in Hot Paths
+```go
+// Bad: Allocates on every call
+func GetShard(prefix string) uint8 {
+    return shardMap[prefix]  // Map lookup allocates
+}
+
+// Good: Pre-allocated array
+var shardArray [256]uint8
+func GetShard(prefix byte) uint8 {
+    return shardArray[prefix]  // Array access, no allocation
+}
+```
+
+### 7. Use sync.Pool for Temporary Objects
+```go
+var bufferPool = sync.Pool{
+    New: func() interface{} {
+        return new(bytes.Buffer)
+    },
+}
+
+func Process() {
+    buf := bufferPool.Get().(*bytes.Buffer)
+    defer bufferPool.Put(buf)
+    buf.Reset()
+    // Use buffer
+}
+```
+
+## Profiling
+
+### CPU Profiling
+```bash
+go test -cpuprofile=cpu.prof -bench=.
+go tool pprof cpu.prof
+```
+
+### Memory Profiling
+```bash
+go test -memprofile=mem.prof -bench=.
+go tool pprof mem.prof
+```
+
+### Benchmark Comparison
+```bash
+# Baseline
+go test -bench=. -benchmem > old.txt
+
+# After changes
+go test -bench=. -benchmem > new.txt
+
+# Compare
+benchstat old.txt new.txt
+```
+
+## Memory Optimization
+
+### Current Allocations (per operation)
+- **Zero allocations** (best):
+  - ExtractHexPrefix: 0 B/op, 0 allocs/op
+  - Validate: 0 B/op, 0 allocs/op
+  - GetShardCount: 0 B/op, 0 allocs/op
+
+- **Low allocations** (< 10 allocs/op):
+  - PrefixRouter GetShard: 2 B/op, 1 alloc/op
+  - PebbleService Get: 16 B/op, 1 alloc/op
+
+### Reduce Allocations
+1. Reuse buffers with sync.Pool
+2. Pre-allocate slices with known capacity
+3. Use string builder for concatenation
+4. Avoid interface{} conversions in hot paths
+
+## Concurrency Optimization
+
+### Benchmark Concurrent Performance
+```go
+func BenchmarkConcurrent(b *testing.B) {
+    b.RunParallel(func(pb *testing.PB) {
+        for pb.Next() {
+            // Operation
+        }
+    })
+}
+```
+
+### Current Concurrent Performance
+- PrefixRouter: ~218ns/op (concurrent)
+- PebbleService: ~570µs/op (concurrent)
+
+## Storage Optimization
+
+### PebbleDB Tuning
+```go
+config := DefaultPebbleConfig(path)
+config.CacheSize = 128 << 20      // Increase for more cache
+config.MemTableSize = 64 << 20    // Larger memtable = fewer flushes
+config.MaxOpenFiles = 1000        // More file handles
+```
+
+### Compaction
+```go
+// Manual compaction for maintenance
+err := svc.Compact(startKey, endKey)
+```
+
+## Query Optimization
+
+### Use Appropriate Query Method
+```go
+// Single object: Direct shard routing
+result := dealer.RouteRequest(task)
+
+// Multiple objects: Multi-shard routing
+results := dealer.MultiShardRequest(task, shardIDs)
+
+// Type query: Broadcast + merge
+results := dealer.BroadcastRequest(task)
+```
+
+### Pagination
+Always use pagination for large result sets:
+```go
+builder := NewPaginationBuilder(50)  // Limit to 50 items
+builder.AddItems(objects)
+response := builder.BuildObjectsResponse()
+```
+
+## Monitoring Performance
+
+### Metrics to Track
+- Request latency (p50, p95, p99)
+- Throughput (requests/sec)
+- Error rate
+- Storage I/O
+- Memory usage
+- CPU usage
+
+### Use Prometheus Metrics
+```go
+// Counter
+requestCount.Inc()
+
+// Histogram
+requestDuration.Observe(duration.Seconds())
+
+// Gauge
+activeConnections.Set(float64(count))
+```

@@ -1,0 +1,63 @@
+---
+globs: *.go
+description: Go coding standards and best practices for this project
+---
+
+# Go Coding Standards
+
+## Code Style
+- Always respond in English
+- Provide concise Go code using best practices
+- Do not include explanations or comments unless requested
+- Prefer idiomatic Go style
+- Avoid unnecessary abstraction or boilerplate
+
+## Framework Requirements
+- Use **Gin framework** for HTTP routing (Note: Currently using Fiber, maintain consistency)
+- Use **GORM** for database access with SQLite
+- Use **Fiber v2** for HTTP (current implementation)
+
+## Performance & Quality
+- Optimize code for performance and readability
+- Always handle errors explicitly using idiomatic Go patterns
+- Ensure code is gofmt-compatible and well-indented
+- Follow RESTful API standards
+
+## Error Handling
+```go
+// Good: Explicit error handling
+if err != nil {
+    return fmt.Errorf("operation failed: %w", err)
+}
+
+// Use custom errors from shared/app_error.go
+return shared.NewBadRequestError(err, "invalid input")
+```
+
+## Concurrency
+- Use atomic operations for counters ([node_services/pebble.go](mdc:node_services/pebble.go))
+- Use RWMutex for read-heavy workloads ([routing/prefix_router.go](mdc:routing/prefix_router.go))
+- Always use context for cancellation
+
+## Testing
+- Write tests in `*_test.go` files
+- Write benchmarks in `*_bench_test.go` or within `*_test.go`
+- Use testify for assertions
+- Aim for >80% coverage
+- Include table-driven tests where appropriate
+
+## Naming Conventions
+- Services: `*Service` suffix
+- Interfaces: Descriptive names without `I` prefix
+- Constants: `UPPER_SNAKE_CASE` or `PascalCase`
+- Private fields: `camelCase`
+- Public fields: `PascalCase`
+
+## File Organization
+```
+package_name/
+  ├── service.go          # Main implementation
+  ├── service_test.go     # Unit tests
+  ├── types.go            # Type definitions
+  └── constants.go        # Constants
+```
