@@ -1,0 +1,60 @@
+---
+alwaysApply: true
+description: Core project overview and architecture
+---
+
+# Sui RPC Shard - Project Overview
+
+## What This Project Is
+High-performance distributed RPC system for Sui blockchain using **StateSync broadcast** for ultra-low latency (~100-500ms) and **hex-prefix sharding** across multiple storage nodes.
+
+## Key Architecture Components
+
+### 1. RPC Server ([runtime/rpc_server.go](mdc:runtime/rpc_server.go))
+- API Gateway using Fiber framework
+- Task coordination and routing
+- Response aggregation from shards
+- Entry point: `main()` function
+
+### 2. Shard Nodes ([runtime/node.go](mdc:runtime/node.go))
+- Storage backend with PebbleDB
+- TCP server for queries
+- Handles specific hex-prefix ranges
+- Entry point: `main()` function
+
+### 3. Core Services
+- **DealerService** ([services/dealer.go](mdc:services/dealer.go)) - Routes requests to shards
+- **BackendService** ([node_services/backend.go](mdc:node_services/backend.go)) - Query handler on nodes
+- **CheckpointService** ([services/checkpoint_service.go](mdc:services/checkpoint_service.go)) - Tracks checkpoints
+- **PebbleService** ([node_services/pebble.go](mdc:node_services/pebble.go)) - Key-value storage
+- **TypeIndexService** ([node_services/pebble_index.go](mdc:node_services/pebble_index.go)) - Type-based indexing
+
+### 4. Routing System
+- **PrefixRouter** ([routing/prefix_router.go](mdc:routing/prefix_router.go)) - Hex-prefix based routing
+- **Hex Utils** ([utils/hex_utils.go](mdc:utils/hex_utils.go)) - ObjectID prefix extraction
+
+### 5. Data Models
+- **DTOs** ([dto/](mdc:dto/)) - Sui object structures, RPC requests/responses
+- **Models** ([models/](mdc:models/)) - Database models
+
+## Technology Stack
+- **Language**: Go 1.24.2
+- **Storage**: PebbleDB (LSM-tree)
+- **Message Queue**: NATS JetStream
+- **HTTP Framework**: Fiber v2
+- **Testing**: testify, benchmarks
+- **Publisher**: Rust (separate repo, runs with sui-node)
+
+## Key Documentation
+- [README.md](mdc:README.md) - Navigation and quick start
+- [SUI_ARCHITECTURE_V2.md](mdc:SUI_ARCHITECTURE_V2.md) - Complete architecture
+- [TASK_CHECKLIST.md](mdc:TASK_CHECKLIST.md) - Progress tracking
+- [CONFIG.md](mdc:CONFIG.md) - Configuration guide
+- [BENCHMARK_SUMMARY.md](mdc:BENCHMARK_SUMMARY.md) - Performance metrics
+
+## Project Status
+- **Progress**: 43% complete (26/61 tasks)
+- **Phase 4**: RPC layer 78% complete
+- **Phase 5**: Runtime 100% complete
+- **Phase 6**: Testing 17% complete (benchmarks done)
+- **Next**: Storage updates, unit tests, integration tests

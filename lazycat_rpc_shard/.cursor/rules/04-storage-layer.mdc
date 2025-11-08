@@ -1,0 +1,95 @@
+---
+globs: node_services/*.go
+description: Storage layer patterns with PebbleDB
+---
+
+# Storage Layer
+
+## PebbleService ([node_services/pebble.go](mdc:node_services/pebble.go))
+
+### Lifecycle
+```go
+svc := NewPebbleService(config)
+err := svc.Start()
+defer svc.Shutdown()
+```
+
+### Operations
+```go
+// Single operations
+err := svc.Set(key, value)
+value, err := svc.Get(key)
+err := svc.Delete(key)
+exists, err := svc.Has(key)
+
+// Batch operations
+items := map[string][]byte{"key1": value1, "key2": value2}
+err := svc.BatchSet(items)
+
+keys := [][]byte{key1, key2}
+err := svc.BatchDelete(keys)
+```
+
+### Configuration ([node_services/pebble_config.go](mdc:node_services/pebble_config.go))
+```go
+config := DefaultPebbleConfig(storagePath)
+config.CacheSize = 128 << 20      // 128MB
+config.MemTableSize = 64 << 20    // 64MB
+config.MaxOpenFiles = 1000
+```
+
+## TypeIndexService ([node_services/pebble_index.go](mdc:node_services/pebble_index.go))
+
+### Purpose
+Maintains type → objectID index for efficient type-based queries.
+
+### Key Format
+```
+type||objectID
+```
+
+### Operations
+```go
+// Index operations
+err := svc.IndexByType(objectType, objectID)
+err := svc.DeleteIndex(objectType, objectID)
+
+// Batch operations
+items := map[string][]byte{type1: objectID1, type2: objectID2}
+err := svc.BatchIndex(items)
+
+// Queries
+objectIDs, err := svc.QueryByType(ctx, objectType)
+count, err := svc.CountByType(objectType)
+
+// Streaming for large results
+ch, errCh := svc.QueryByTypeStream(ctx, objectType)
+for objectID := range ch {
+    // Process objectID
+}
+err := <-errCh
+```
+
+## Performance Characteristics
+- **Get**: ~500ns/op (2M ops/sec)
+- **Has**: ~450ns/op (2.2M ops/sec)
+- **Set**: ~2.2ms/op (includes fsync)
+- **QueryByType**: ~23µs/op for 1000 objects
+- **CountByType**: ~63µs/op
+
+See [BENCHMARK_SUMMARY.md](mdc:BENCHMARK_SUMMARY.md) for details.
+
+## Error Handling
+```go
+if err == ErrKeyNotFound {
+    // Key doesn't exist
+}
+if err == ErrServiceNotStarted {
+    // Service not initialized
+}
+```
+
+## Thread Safety
+- All operations are thread-safe
+- Uses RWMutex for read-heavy workloads
+- Atomic counters for metrics

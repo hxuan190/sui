@@ -1,0 +1,98 @@
+---
+globs: dto/*.go
+description: DTO structure patterns and Sui object models
+---
+
+# DTO Structures
+
+## Core Sui Objects
+
+### SuiObject ([dto/object.go](mdc:dto/object.go))
+```go
+type SuiObject struct {
+    Data   *ObjectData  `json:"data,omitempty"`
+    Status ObjectStatus `json:"status"`
+    Error  string       `json:"error,omitempty"`
+}
+```
+
+### ObjectData
+```go
+type ObjectData struct {
+    ObjectID            string                 `json:"objectId"`
+    Version             uint64                 `json:"version"`
+    Digest              string                 `json:"digest"`
+    Type                string                 `json:"type,omitempty"`
+    Owner               Owner                  `json:"owner"`
+    PreviousTransaction string                 `json:"previousTransaction,omitempty"`
+    StorageRebate       uint64                 `json:"storageRebate,omitempty"`
+    Content             map[string]interface{} `json:"content,omitempty"`
+    BcsBytes            []byte                 `json:"bcs,omitempty"`
+}
+```
+
+### Owner ([dto/owner.go](mdc:dto/owner.go))
+Four types:
+- `AddressOwner` - Owned by an address
+- `ObjectOwner` - Owned by another object
+- `Shared` - Shared object with version
+- `Immutable` - Immutable object
+
+Use constructor functions:
+```go
+owner := NewAddressOwner("0x123...")
+owner := NewSharedOwner(version)
+owner := NewImmutableOwner()
+```
+
+## RPC Requests ([dto/rpc_response.go](mdc:dto/rpc_response.go))
+
+### GetObjectRequest
+```go
+type GetObjectRequest struct {
+    ObjectID string                 `json:"objectId"`
+    Options  *SuiObjectDataOptions `json:"options,omitempty"`
+}
+```
+
+### MultiGetObjectsRequest
+```go
+type MultiGetObjectsRequest struct {
+    ObjectIDs []string               `json:"objectIds"`
+    Options   *SuiObjectDataOptions `json:"options,omitempty"`
+}
+```
+
+### GetObjectsByTypeRequest
+```go
+type GetObjectsByTypeRequest struct {
+    ObjectType string                 `json:"objectType"`
+    Options    *SuiObjectDataOptions `json:"options,omitempty"`
+    Cursor     *string               `json:"cursor,omitempty"`
+    Limit      *uint64               `json:"limit,omitempty"`
+}
+```
+
+## Pagination ([dto/pagination.go](mdc:dto/pagination.go))
+
+### Cursor Encoding
+```go
+cursor := NewCursor(objectID, version)
+encoded, err := cursor.Encode() // Base64 encoded
+```
+
+### Pagination Builder
+```go
+builder := NewPaginationBuilder(limit)
+builder.AddItems(objects)
+builder.SetNextCursor(cursor)
+response := builder.BuildObjectsResponse()
+```
+
+## Validation
+All DTOs should implement `Validate() error`:
+```go
+if err := obj.Validate(); err != nil {
+    return err
+}
+```

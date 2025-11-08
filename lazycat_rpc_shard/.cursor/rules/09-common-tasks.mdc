@@ -1,0 +1,238 @@
+---
+description: Common development tasks and workflows
+---
+
+# Common Development Tasks
+
+## Building
+
+### Build All
+```bash
+make build
+# or
+./scripts/build.sh
+```
+
+### Build RPC Server Only
+```bash
+go build -o bin/guppy_rpc runtime/rpc_server.go
+```
+
+### Build Node Only
+```bash
+go build -o bin/node runtime/node.go
+```
+
+## Testing
+
+### Run All Tests
+```bash
+make test
+# or
+./scripts/test.sh
+```
+
+### Run Tests with Coverage
+```bash
+make test-coverage
+# or
+go test -cover -coverprofile=coverage.out ./...
+go tool cover -html=coverage.out
+```
+
+### Run Benchmarks
+```bash
+make bench
+# or
+./scripts/benchmark.sh
+```
+
+### Run Specific Package Tests
+```bash
+go test ./dto/...
+go test ./routing/...
+go test -v ./node_services/...
+```
+
+## Development Mode
+
+### Start RPC Server
+```bash
+./scripts/dev.sh rpc
+# or
+go run runtime/rpc_server.go
+```
+
+### Start Node
+```bash
+./scripts/dev.sh node
+# or
+NODE_ID=0 go run runtime/node.go
+```
+
+## Code Quality
+
+### Lint Code
+```bash
+make lint
+# or
+./scripts/lint.sh
+```
+
+### Format Code
+```bash
+go fmt ./...
+gofmt -w .
+```
+
+## Database Operations
+
+### Backup Database
+```bash
+./scripts/db-backup.sh
+```
+
+### Restore Database
+```bash
+./scripts/db-restore.sh backup_file.db
+```
+
+## Health Checks
+
+### Check Services
+```bash
+./scripts/health-check.sh
+```
+
+### Manual Health Check
+```bash
+# RPC Server
+curl http://localhost:8080/ping
+
+# Checkpoint
+curl http://localhost:8080/checkpoint/latest
+
+# Shard Status
+curl -H "Authorization: Bearer ${INTERNAL_API_KEY}" \
+  http://localhost:8080/internal/dealer/status
+```
+
+## Cleanup
+
+### Clean Build Artifacts
+```bash
+make clean
+# or
+./scripts/clean.sh
+```
+
+### Deep Clean (includes data)
+```bash
+./scripts/clean.sh --deep
+```
+
+## Adding New Features
+
+### 1. Add DTO
+```go
+// dto/my_feature.go
+type MyFeature struct {
+    ID   string `json:"id"`
+    Data string `json:"data"`
+}
+
+func (m *MyFeature) Validate() error {
+    if m.ID == "" {
+        return errors.New("id required")
+    }
+    return nil
+}
+```
+
+### 2. Add Service Method
+```go
+// services/my_service.go
+func (s *MyService) ProcessFeature(feature *dto.MyFeature) error {
+    if err := feature.Validate(); err != nil {
+        return err
+    }
+    // Process...
+    return nil
+}
+```
+
+### 3. Add HTTP Route
+```go
+// services/http.go
+func (svc *HttpService) RegisterMyRoutes() {
+    svc.app.Post("/my-feature", svc.handleMyFeature)
+}
+
+func (svc *HttpService) handleMyFeature(c *fiber.Ctx) error {
+    var req dto.MyFeature
+    if err := c.BodyParser(&req); err != nil {
+        return svc.HandleError(c, err)
+    }
+    
+    result, err := svc.mySvc.ProcessFeature(&req)
+    if err != nil {
+        return svc.HandleError(c, err)
+    }
+    
+    return shared.ResponseOK(c, result)
+}
+```
+
+### 4. Add Tests
+```go
+// services/my_service_test.go
+func TestMyService_ProcessFeature(t *testing.T) {
+    svc := NewMyService()
+    feature := &dto.MyFeature{ID: "test"}
+    
+    err := svc.ProcessFeature(feature)
+    require.NoError(t, err)
+}
+```
+
+### 5. Add Benchmarks
+```go
+// services/my_service_test.go
+func BenchmarkMyService_ProcessFeature(b *testing.B) {
+    svc := NewMyService()
+    feature := &dto.MyFeature{ID: "test"}
+    
+    b.ResetTimer()
+    for i := 0; i < b.N; i++ {
+        svc.ProcessFeature(feature)
+    }
+}
+```
+
+## Debugging
+
+### Enable Debug Logging
+```bash
+LOG_LEVEL=DEBUG go run runtime/rpc_server.go
+```
+
+### Enable Trace Logging (includes HTTP)
+```bash
+LOG_LEVEL=TRACE go run runtime/rpc_server.go
+```
+
+### Use Delve Debugger
+```bash
+dlv debug runtime/rpc_server.go
+```
+
+## Documentation
+
+### Update Task Checklist
+Edit [TASK_CHECKLIST.md](mdc:TASK_CHECKLIST.md) and mark completed tasks:
+```markdown
+- [x] 1.1.1 Task name ✅ COMPLETE
+```
+
+### Generate Documentation
+See [README.md](mdc:README.md) for documentation structure.
